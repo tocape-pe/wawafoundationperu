@@ -31,3 +31,18 @@ jobs:
       - id: deploy2
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
+
+  # Avisa a Bing/Yandex (IndexNow) de todas las URL del sitemap tras cada publicación.
+  indexnow:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enviar URL a IndexNow
+        run: |
+          KEY=$(for f in web/*.txt; do basename "$f" .txt; done | grep -E '^[0-9a-f]{32}$' | head -1)
+          URLS=$(grep -oE '<loc>https://wawafoundationperu\.toca\.pe/[^<]*/?</loc>' web/sitemap.xml | sed -E 's#</?loc>##g' | grep -v '/assets/' | jq -R . | jq -s -c .)
+          BODY=$(jq -n -c --arg k "$KEY" --argjson u "$URLS" '{host:"wawafoundationperu.toca.pe",key:$k,keyLocation:("https://wawafoundationperu.toca.pe/"+$k+".txt"),urlList:$u}')
+          echo "$BODY"
+          sleep 20
+          curl -sS -o /dev/null -w "IndexNow HTTP %{http_code}\n" -X POST https://api.indexnow.org/indexnow -H "Content-Type: application/json; charset=utf-8" -d "$BODY"
